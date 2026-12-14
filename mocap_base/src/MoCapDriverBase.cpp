@@ -78,17 +78,20 @@ void Subject::processNewMeasurement(const double & time, const Eigen::Quaternion
   setQuaternion(raw_pose.pose.orientation, attitude); setPoint(raw_pose.pose.position, position);
   raw_publisher->publish(raw_pose);
   if (!kFilter.isReady()) { status = INITIALIZING; kFilter.prepareInitialCondition(time, attitude, position); return; }
-  const Eigen::Isometry3d parent_to_child =
-    Eigen::Isometry3d(Eigen::Translation3d(position) * attitude).inverse();
   status = TRACKED; kFilter.prediction(time); kFilter.update(attitude, position);
+  // The filter estimates both velocities in the fixed (parent) frame.
+  // nav_msgs/Odometry expects the twist in child_frame_id (the body), so
+  // BOTH the linear and the angular velocity are rotated into the body frame
+  // using the filtered attitude (R_BW = R_WB^T).
+  const Eigen::Matrix3d parent_to_child = kFilter.attitude.toRotationMatrix().transpose();
   nav_msgs::msg::Odometry filtered_odometry;
   filtered_odometry.header.stamp = timeFromSeconds(time);
   filtered_odometry.header.frame_id = parent_frame;
   filtered_odometry.child_frame_id = name + "/base_link";
   setQuaternion(filtered_odometry.pose.pose.orientation, kFilter.attitude);
   setPoint(filtered_odometry.pose.pose.position, kFilter.position);
-  setVector(filtered_odometry.twist.twist.angular, kFilter.angular_vel);
-  setVector(filtered_odometry.twist.twist.linear, parent_to_child.linear() * kFilter.linear_vel);
+  setVector(filtered_odometry.twist.twist.angular, parent_to_child * kFilter.angular_vel);
+  setVector(filtered_odometry.twist.twist.linear, parent_to_child * kFilter.linear_vel);
   Eigen::Map<Eigen::Matrix<double, 6, 6, Eigen::RowMajor>> pose_covariance(filtered_odometry.pose.covariance.data());
   Eigen::Map<Eigen::Matrix<double, 6, 6, Eigen::RowMajor>> velocity_covariance(filtered_odometry.twist.covariance.data());
   pose_covariance.topLeftCorner<3, 3>() = kFilter.state_cov.block<3, 3>(3, 3);
@@ -101,8 +104,8 @@ void Subject::processNewMeasurement(const double & time, const Eigen::Quaternion
   velocity_covariance.bottomRightCorner<3, 3>() = kFilter.state_cov.block<3, 3>(6, 6);
   Eigen::Matrix<double, 6, 6, Eigen::RowMajor> rotation =
     Eigen::Matrix<double, 6, 6, Eigen::RowMajor>::Zero();
-  rotation.block<3, 3>(0, 0) = parent_to_child.linear();
-  rotation.block<3, 3>(3, 3) = parent_to_child.linear();
+  rotation.block<3, 3>(0, 0) = parent_to_child;
+  rotation.block<3, 3>(3, 3) = parent_to_child;
   velocity_covariance = rotation * velocity_covariance * rotation.transpose();
   filtered_publisher->publish(filtered_odometry);
   geometry_msgs::msg::TwistStamped velocity;

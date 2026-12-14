@@ -47,9 +47,9 @@ class KalmanFilter {
     //    Do NOT modify them outsize the class
 
     // State of a rigid body
-    Eigen::Quaterniond attitude;    // Takes a vector from inertia frame to body frame
+    Eigen::Quaterniond attitude;    // Takes a vector from body frame to inertia frame (q_WB)
     Eigen::Vector3d position;       // In inertia frame
-    Eigen::Vector3d angular_vel;    // In body frame
+    Eigen::Vector3d angular_vel;    // In inertia frame
     Eigen::Vector3d linear_vel;     // In inertia frame
 
     Matrix12d state_cov;            // State uncertainty

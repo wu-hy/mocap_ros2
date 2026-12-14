@@ -157,13 +157,16 @@ void KalmanFilter::prediction(const double& curr_time_stamp) {
   position = dr + position;
 
   // Propogate the uncertainty of the estimation error
+  // With the left (global) error q = exp(dth) * q_hat and the left
+  // propagation q <- exp(w*dt) * q, the error evolves as
+  //   dth_{k+1} = exp(w*dt) * dth_k + dt * dw ~= (I + [w*dt]x) dth_k + dt * dw
   // TODO: Optimize this part
-  proc_jacob(0,  1) =  dw(2);
-  proc_jacob(0,  2) = -dw(1);
-  proc_jacob(1,  0) = -dw(2);
-  proc_jacob(1,  2) =  dw(0);
-  proc_jacob(2,  0) =  dw(1);
-  proc_jacob(2,  1) = -dw(0);
+  proc_jacob(0,  1) = -dw(2);
+  proc_jacob(0,  2) =  dw(1);
+  proc_jacob(1,  0) =  dw(2);
+  proc_jacob(1,  2) = -dw(0);
+  proc_jacob(2,  0) = -dw(1);
+  proc_jacob(2,  1) =  dw(0);
   proc_jacob(0,  6) =  dt;
   proc_jacob(1,  7) =  dt;
   proc_jacob(2,  8) =  dt;
